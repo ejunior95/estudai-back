@@ -1,127 +1,117 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
-
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
-
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
-```
-
-## Compile and run the project
-
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 # estudai-back
+
+API do **EstudAI**. Recebe o material de estudo do aluno (PDF, DOCX, DOC, TXT ou MD), extrai o texto e usa a DeepSeek para gerar um simulado de múltipla escolha. A interface fica no repositório `estudai-front`.
+
+NestJS 12 (ESM) · `@nestjs/ai` com `@ai-sdk/deepseek` · Zod · Vitest · oxlint
+
+## Requisitos
+
+- Node.js 22 ou mais recente
+- Uma chave da API da DeepSeek: https://platform.deepseek.com
+
+## Configuração
+
+```bash
+npm install
+cp -n .env.example .env   # -n: não sobrescreve um .env que já existe
+```
+
+Preencha o `.env`. Só `DEEPSEEK_API_KEY` é obrigatória: uma variável vazia ou ausente usa o padrão.
+
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `PORT` | `3001` | Porta HTTP |
+| `FRONTEND_URL` | `http://localhost:3000` | Origens liberadas no CORS, separadas por vírgula |
+| `DEEPSEEK_API_KEY` | (obrigatória) | Chave da API da DeepSeek |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | Endpoint da API |
+| `DEEPSEEK_MODEL` | `deepseek-flash` | Modelo. `deepseek-v4-pro` dá mais qualidade e custa cerca de 4x mais |
+| `MAX_UPLOAD_MB` | `10` | Tamanho máximo do arquivo, até 50 MB. Mantenha igual ao do front |
+| `MAX_INPUT_CHARS` | `100000` | Máximo de caracteres enviados à IA; o excedente é cortado |
+
+## Scripts
+
+| Comando | Descrição |
+| --- | --- |
+| `npm run start:dev` | Sobe a API em modo watch, em http://localhost:3001 |
+| `npm run start` | Sobe a API sem watch |
+| `npm run build` | Compila para `dist/` |
+| `npm run start:prod` | Roda a versão compilada |
+| `npm test` | Roda os testes unitários |
+| `npm run test:e2e` | Roda os testes e2e, com uma IA falsa (não chama a DeepSeek) |
+| `npm run test:cov` | Gera a cobertura de testes |
+| `npm run lint` | Roda o oxlint, com checagem de tipos |
+| `npm run format` | Roda o prettier em `src/` e `test/` |
+
+## API
+
+`GET /health` responde `{ "status": "ok" }`.
+
+`POST /api/quizzes` recebe `multipart/form-data`:
+
+| Campo | Regra |
+| --- | --- |
+| `file` | Obrigatório. PDF, DOCX, DOC, TXT ou MD, até `MAX_UPLOAD_MB` |
+| `questionCount` | De 5 a 20. Padrão: 10 |
+| `difficulty` | `easy`, `medium`, `hard` ou `mixed`. Padrão: `mixed` |
+
+```bash
+curl -F file=@apostila.pdf -F questionCount=5 http://localhost:3001/api/quizzes
+```
+
+Resposta 200 (resumida):
+
+```json
+{
+  "id": "3b9d6c1e-8f4a-4c2e-9a71-5d0e2f6b8c14",
+  "title": "Simulado: Ciclo da Água",
+  "sourceFileName": "apostila.pdf",
+  "createdAt": "2026-12-08T05:02:52.000Z",
+  "difficulty": "mixed",
+  "truncated": false,
+  "questions": [
+    {
+      "id": 1,
+      "statement": "Qual é a principal fonte de energia que move o ciclo da água?",
+      "options": [
+        { "id": "A", "text": "A radiação solar" },
+        { "id": "B", "text": "O calor interno da Terra" },
+        { "id": "C", "text": "A gravidade terrestre" },
+        { "id": "D", "text": "A energia dos ventos" }
+      ],
+      "correctOptionId": "A",
+      "explanation": "A energia que move o ciclo da água vem do Sol, que aquece a água e provoca a evaporação."
+    }
+  ]
+}
+```
+
+- O servidor embaralha as alternativas: a resposta certa não fica sempre na mesma letra.
+- `truncated: true` indica que o material passou de `MAX_INPUT_CHARS` e só o início foi usado.
+
+Os erros seguem o formato do Nest, `{ "statusCode", "message", "error" }`, com `message` em pt-BR:
+
+| Status | Quando |
+| --- | --- |
+| 400 | Arquivo ausente ou campos inválidos |
+| 413 | Arquivo acima de `MAX_UPLOAD_MB` |
+| 415 | Formato não suportado, pela extensão ou pelo conteúdo |
+| 422 | Texto insuficiente (um PDF escaneado, por exemplo), arquivo corrompido ou protegido por senha |
+| 502 | A IA falhou ou devolveu um formato inválido |
+| 504 | A IA não respondeu a tempo |
+
+## Observabilidade
+
+O projeto já vem instrumentado com o [NestJS Observe](https://observe.nestjs.com) (`ObserveModule` em `src/app.module.ts`), mas só envia dados depois de conectado:
+
+```bash
+npx @nestjs/observe link
+```
+
+O comando grava `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` no `.env`. Em produção, defina as duas no ambiente.
+
+## Antes de publicar
+
+Cada simulado gerado é uma chamada paga à DeepSeek. Antes de expor a API na internet:
+
+- adicione rate limit com `@nestjs/throttler`;
+- restrinja `FRONTEND_URL` ao domínio real.

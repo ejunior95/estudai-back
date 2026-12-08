@@ -1,0 +1,85 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import {
+  OPTION_IDS,
+  type Difficulty,
+  type GeneratedQuiz,
+  type OptionId,
+} from './quizzes.schemas.js';
+
+/** Resposta de `POST /api/quizzes`: o contrato com o front (`types/quiz.ts` lá). */
+export interface QuizResponse {
+  id: string;
+  title: string;
+  sourceFileName: string;
+  createdAt: string;
+  difficulty: Difficulty;
+  /** O material passou de MAX_INPUT_CHARS e só o início foi usado. */
+  truncated: boolean;
+  questions: QuizQuestion[];
+}
+
+export interface QuizQuestion {
+  id: number;
+  statement: string;
+  options: { id: OptionId; text: string }[];
+  correctOptionId: OptionId;
+  explanation: string;
+}
+
+export interface QuizMeta {
+  sourceFileName: string;
+  difficulty: Difficulty;
+  truncated: boolean;
+  questionCount: number;
+}
+
+/** Inteiro aleatório em [0, max). */
+export type RandomInt = (max: number) => number;
+
+/**
+ * Monta a resposta a partir do que a IA gerou: numera as questões, descarta as
+ * que passarem do pedido e embaralha as alternativas, remapeando as letras —
+ * modelos tendem a pôr a correta sempre nas mesmas posições.
+ */
+export function toQuizResponse(
+  generated: GeneratedQuiz,
+  meta: QuizMeta,
+  random: RandomInt = (max) => randomInt(max),
+): QuizResponse {
+  return {
+    id: randomUUID(),
+    title: generated.title,
+    sourceFileName: meta.sourceFileName,
+    createdAt: new Date().toISOString(),
+    difficulty: meta.difficulty,
+    truncated: meta.truncated,
+    questions: generated.questions
+      .slice(0, meta.questionCount)
+      .map((question, index) => {
+        const shuffled = shuffle(question.options, random);
+        const correctIndex = shuffled.findIndex(
+          (option) => option.id === question.correctOptionId,
+        );
+        return {
+          id: index + 1,
+          statement: question.statement,
+          options: shuffled.map((option, position) => ({
+            id: OPTION_IDS[position],
+            text: option.text,
+          })),
+          correctOptionId: OPTION_IDS[correctIndex],
+          explanation: question.explanation,
+        };
+      }),
+  };
+}
+
+/** Fisher–Yates. */
+function shuffle<T>(items: readonly T[], random: RandomInt): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
