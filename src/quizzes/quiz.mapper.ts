@@ -10,10 +10,16 @@ import {
 export interface QuizResponse {
   id: string;
   title: string;
+  /** Nomes dos arquivos enviados, na ordem do envio. */
+  sourceFileNames: string[];
+  /**
+   * @deprecated Use `sourceFileNames`. Os nomes unidos por ", ", para abas com
+   * o front antigo; remover quando elas não existirem mais.
+   */
   sourceFileName: string;
   createdAt: string;
   difficulty: Difficulty;
-  /** O material passou de MAX_INPUT_CHARS e só o início foi usado. */
+  /** O material passou de MAX_INPUT_CHARS e só o início dos arquivos mais longos foi usado. */
   truncated: boolean;
   questions: QuizQuestion[];
 }
@@ -27,7 +33,7 @@ export interface QuizQuestion {
 }
 
 export interface QuizMeta {
-  sourceFileName: string;
+  sourceFileNames: string[];
   difficulty: Difficulty;
   truncated: boolean;
   questionCount: number;
@@ -49,7 +55,8 @@ export function toQuizResponse(
   return {
     id: randomUUID(),
     title: generated.title,
-    sourceFileName: meta.sourceFileName,
+    sourceFileNames: meta.sourceFileNames,
+    sourceFileName: meta.sourceFileNames.join(', '),
     createdAt: new Date().toISOString(),
     difficulty: meta.difficulty,
     truncated: meta.truncated,

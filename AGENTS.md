@@ -63,24 +63,27 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
   - lê o arquivo;
   - decodifica e normaliza o texto (`decode-text.ts`, `normalize-text.ts`).
 - **`src/quizzes/`.** `POST /api/quizzes`:
-  - `quizzes.controller.ts` recebe o multipart com `FileInterceptor('file')`. Os limites do Multer ficam em `quizzes.module.ts`.
-  - `quizzes.service.ts` extrai o texto, exige 200 caracteres ou mais, corta em `MAX_INPUT_CHARS`, gera o simulado e monta a resposta.
+  - `quizzes.controller.ts` recebe o multipart com `FilesInterceptor('file', MAX_FILES)`: até 5 arquivos, todos no campo `file`. Os limites do Multer ficam em `quizzes.module.ts`.
+  - `material-files.pipe.ts` exige ao menos um arquivo e confere a soma dos tamanhos com `MAX_UPLOAD_MB` (413). O Multer só limita cada arquivo.
+  - `upload-errors.interceptor.ts` troca as mensagens em inglês dos limites do Multer por pt-BR. Ele vem antes do `FilesInterceptor` no `@UseInterceptors`, para envolvê-lo.
+  - `quizzes.service.ts` extrai o texto de cada arquivo, um por vez, exige 200 caracteres ou mais em cada um, monta o material, gera o simulado e monta a resposta.
+  - `material.ts` junta os textos dentro de `MAX_INPUT_CHARS`, repartindo o limite entre os arquivos: um arquivo curto entra inteiro, e só os longos são cortados.
   - `quiz-generator.service.ts` chama a IA, tenta de novo uma vez se o JSON vier inválido e traduz os erros em respostas HTTP.
-  - `quiz.prompt.ts` monta as instruções e o prompt, em pt-BR.
+  - `quiz.prompt.ts` monta as instruções e o prompt, em pt-BR. Com vários arquivos, `formatMaterial()` põe cada texto depois de uma linha `=== Arquivo N de M: nome ===`.
   - `quizzes.schemas.ts` define os campos do formulário e o formato que a IA deve devolver.
-  - `quiz.mapper.ts` define `QuizResponse`, a resposta da API, e embaralha as alternativas.
+  - `quiz.mapper.ts` define `QuizResponse`, a resposta da API, e embaralha as alternativas. `sourceFileName` está depreciado em favor de `sourceFileNames`: fica até não haver mais abas com o front antigo.
 
 ### Variáveis de ambiente
 
 | Variável | Padrão | Uso |
 | --- | --- | --- |
-| `PORT` | `3001` | Porta HTTP |
-| `FRONTEND_URL` | `http://localhost:3000` | Origens liberadas no CORS, separadas por vírgula |
+| `PORT` | `3001` | Porta HTTP. No Railway, quem define é a plataforma |
+| `FRONTEND_URL` | `http://localhost:3000` | Origens liberadas no CORS, separadas por vírgula, sem barra final. Em produção, o domínio da Vercel |
 | `DEEPSEEK_API_KEY` | Obrigatória | Chave da API da DeepSeek |
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | Endpoint da API |
 | `DEEPSEEK_MODEL` | `deepseek-flash` | Modelo. `deepseek-v4-pro` dá mais qualidade e custa cerca de 4x mais |
-| `MAX_UPLOAD_MB` | `10` | Limite do upload, até 50. Precisa ser igual ao `MAX_UPLOAD_MB` de `estudai-front/lib/upload-rules.ts` |
-| `MAX_INPUT_CHARS` | `100000` | Máximo de caracteres enviados à IA. O resto é cortado e a resposta sai com `truncated: true` |
+| `MAX_UPLOAD_MB` | `10` | Limite do envio, somando todos os arquivos, até 50. Precisa ser igual ao `MAX_UPLOAD_MB` de `estudai-front/lib/upload-rules.ts` |
+| `MAX_INPUT_CHARS` | `100000` | Máximo de caracteres enviados à IA, somando os arquivos e os cabeçalhos entre eles. O resto é cortado e a resposta sai com `truncated: true` |
 
 - `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` são do NestJS Observe (veja a seção acima).
 - Para criar uma variável nova:
@@ -88,9 +91,30 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
   2. Ponha a chave, sem valor, no `.env.example`.
   3. Documente nesta tabela e no README.
 
+### Deploy (Railway)
+
+Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do primeiro deploy estão em `../AGENTS.md`, na seção "Ambientes e deploy".
+
+- **Build e start.** Build com `npm run build` e start com `npm run start:prod` (`node dist/main`). Não use `npm run start`: ele roda o `nest start`, que depende do CLI, uma devDependency.
+- **Node.** Precisa de 22 ou mais recente, por causa do `@nestjs/ai`. Fixe a versão em vez de confiar no padrão da plataforma: `engines.node` no `package.json` ou `RAILPACK_NODE_VERSION` nas variáveis do serviço.
+- **Porta.** O Railway injeta `PORT`, e o `main.ts` já a lê pelo `ConfigService`. Não defina `PORT` nas variáveis do serviço.
+- **Healthcheck.** Aponte o healthcheck do serviço para `/health`, que fica fora do prefixo `/api`. É só liveness: não testa a DeepSeek, para não gastar dinheiro a cada verificação.
+- **Variáveis.** Todas as da tabela acima e as do Observe ficam no painel do serviço, nunca em arquivo. Em produção:
+  - `NODE_ENV=production`;
+  - `FRONTEND_URL` com o domínio real da Vercel, sem barra final. O CORS compara a origem exata, então um domínio de preview ou um domínio extra precisa ser listado, separado por vírgula;
+  - `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` definidos, senão não há telemetria.
+- **Stateless.** Os arquivos do aluno ficam em memória (Multer) e nada vai para disco. Não adicione volume, cache em arquivo nem estado em memória que precise sobreviver entre requisições.
+- **Memória por requisição.** O Multer limita cada arquivo a `MAX_UPLOAD_MB`, e a soma só é conferida depois do upload. No pior caso, uma requisição ocupa `MAX_FILES × MAX_UPLOAD_MB` (5 × 10 MB) antes do 413. Leve isso em conta ao subir `MAX_UPLOAD_MB` ou `MAX_FILES`.
+- **Encerramento.** `enableShutdownHooks()` faz o Nest tratar o `SIGTERM` do deploy e terminar as requisições em andamento. Não o remova.
+- **Requisições longas.** Gerar um simulado leva de segundos a alguns minutos: o timeout da IA é 120 s, com tentativas. Se mexer nesses tempos, confira se o proxy do Railway não corta a conexão antes da resposta.
+- **Segurança e custo.**
+  - O back é público e cada chamada paga a DeepSeek. O CORS só barra navegadores: `curl` passa.
+  - O rate limit (`@nestjs/throttler`) é pendência prioritária. Ao ligá-lo, ative `trust proxy` no Express, porque o Railway fica na frente do app.
+  - Logs vão para o Railway, que é de terceiros: nunca registre o material, as questões ou chaves.
+
 ### Extração de texto
 
-- **Tipo.** Extensão e conteúdo precisam bater. Qualquer outro caso recebe 415.
+- **Tipo.** Extensão e conteúdo precisam bater, em cada arquivo. Qualquer outro caso recebe 415. Um envio pode misturar formatos.
 
   | Extensão | Conteúdo esperado |
   | --- | --- |
@@ -102,9 +126,9 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
   Não use o `FileTypeValidator` do Nest: ele detecta o tipo pelo magic number e recusa TXT e MD.
 - **Bibliotecas.** `pdf-parse` v2 para PDF, `mammoth` para DOCX e `word-extractor` para DOC.
 - **Texto puro.** Respeita o BOM de UTF-8 ou UTF-16. Sem BOM, tenta UTF-8 estrito e, se falhar, windows-1252 (comum em .txt salvos no Windows).
-- **Erros 422.**
+- **Erros 422.** Valem para cada arquivo, e a mensagem cita o nome dele (o log, não).
   - Arquivo corrompido ou protegido por senha.
-  - Menos de 200 caracteres depois da normalização. Em PDF, a mensagem sugere que o arquivo seja escaneado; OCR está fora do MVP.
+  - Menos de 200 caracteres depois da normalização. Em PDF, a mensagem sugere que o arquivo seja escaneado; ainda não há OCR (veja "Próximos passos" no `AGENTS.md` do workspace). Um arquivo assim recusa o envio inteiro: o aluno o remove e envia de novo.
 
 ### IA
 
@@ -129,12 +153,12 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
   | `AiModelError` por outro motivo | 502 |
 
   As mensagens para o aluno ficam em `quiz-generator.service.ts`.
-- **Logs.** Só metadados: tipo, bytes, caracteres, tokens e duração. Nunca registre o material, as questões ou chaves.
+- **Logs.** Só metadados: quantidade e tipos de arquivo, bytes, caracteres, tokens e duração. Nunca registre o material, as questões, os nomes dos arquivos ou chaves.
 
 ### Testes
 
-- **Unitários.** Ficam em `*.spec.ts`, ao lado do código. Cobrem detecção, decodificação, normalização, extração, mapper, gerador e serviço.
-  - Os PDFs e DOCX de teste são gerados por funções em `test/fixtures/`.
+- **Unitários.** Ficam em `*.spec.ts`, ao lado do código. Cobrem detecção, decodificação, normalização, extração, material (repartição do limite), mapper, gerador e serviço.
+  - Os PDFs e DOCX de teste são gerados por funções em `test/fixtures/`. O `minimalPdf()` recebe uma linha ou uma lista de linhas: o pdf.js descarta o que passa da largura da página.
   - DOC não tem fixture: teste com um arquivo real.
 - **E2E.** `test/app.e2e-spec.ts` sobe o `AppModule` de verdade com `overrideModels`. Ele define uma `DEEPSEEK_API_KEY` falsa antes de importar o módulo.
 - **IA nos testes.** Use sempre o `FakeModel` de `@nestjs/ai/testing`, nunca a API real.

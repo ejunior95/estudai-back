@@ -64,16 +64,19 @@ describe('DocumentTextService', () => {
     });
   });
 
-  it('responde 415 para formato não suportado', async () => {
-    await expect(
-      extract('foto.png', Buffer.from([0x89, 0x50, 0x4e, 0x47])),
-    ).rejects.toThrow(UnsupportedMediaTypeException);
+  it('responde 415 para formato não suportado, citando o arquivo', async () => {
+    const result = extract('foto.png', Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    await expect(result).rejects.toThrow(UnsupportedMediaTypeException);
+    await expect(result).rejects.toThrow('"foto.png"');
   });
 
-  it('responde 422 para PDF corrompido', async () => {
-    await expect(
-      extract('quebrado.pdf', Buffer.from('%PDF-1.4 conteúdo inválido')),
-    ).rejects.toThrow(UnprocessableEntityException);
+  it('responde 422 para PDF corrompido, citando o arquivo', async () => {
+    const result = extract(
+      'quebrado.pdf',
+      Buffer.from('%PDF-1.4 conteúdo inválido'),
+    );
+    await expect(result).rejects.toThrow(UnprocessableEntityException);
+    await expect(result).rejects.toThrow('"quebrado.pdf"');
   });
 
   it('responde 422 para .docx corrompido', async () => {
