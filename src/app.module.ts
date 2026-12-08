@@ -1,7 +1,11 @@
+import { AiModule } from '@nestjs/ai';
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { envSchema } from './config/env.schema.js';
+import { HealthModule } from './health/health.module.js';
+import { createAiOptions } from './llm/ai-options.factory.js';
+import { QuizzesModule } from './quizzes/quizzes.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -15,8 +19,14 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'estudai-back',
     }),
+    ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
+    AiModule.forRootAsync({
+      isGlobal: true,
+      inject: [ConfigService],
+      useFactory: createAiOptions,
+    }),
+    HealthModule,
+    QuizzesModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}
