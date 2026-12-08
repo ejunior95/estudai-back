@@ -10,6 +10,9 @@ export const MIN_QUESTIONS = 5;
 export const MAX_QUESTIONS = 20;
 export const DEFAULT_QUESTIONS = 10;
 
+/** Arquivos por envio, todos no campo `file`. Igual a `MAX_FILES` do front. */
+export const MAX_FILES = 5;
+
 /**
  * Campos de texto do formulário multipart de `POST /api/quizzes` (chegam como
  * string). Sem corpo nenhum, vale o padrão (`prefault`), e quem responde é a

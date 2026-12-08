@@ -3,7 +3,7 @@ import { toQuizResponse, type QuizMeta } from './quiz.mapper.js';
 
 describe('toQuizResponse', () => {
   const meta: QuizMeta = {
-    sourceFileName: 'aula.pdf',
+    sourceFileNames: ['aula.pdf'],
     difficulty: 'mixed',
     truncated: false,
     questionCount: 3,
@@ -46,14 +46,16 @@ describe('toQuizResponse', () => {
     expect(quiz.questions[0].correctOptionId).toBe('D');
   });
 
-  it('preenche id, data e metadados do arquivo', () => {
+  it('preenche id, data e metadados dos arquivos', () => {
     const quiz = toQuizResponse(fakeGeneratedQuiz(3), {
       ...meta,
+      sourceFileNames: ['aula.pdf', 'resumo.md'],
       truncated: true,
     });
     expect(quiz).toMatchObject({
       title: 'Simulado: Fotossíntese',
-      sourceFileName: 'aula.pdf',
+      sourceFileNames: ['aula.pdf', 'resumo.md'],
+      sourceFileName: 'aula.pdf, resumo.md',
       difficulty: 'mixed',
       truncated: true,
     });

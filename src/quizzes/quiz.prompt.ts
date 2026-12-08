@@ -8,6 +8,10 @@ const DIFFICULTY_GUIDE: Record<Difficulty, string> = {
   mixed: 'mista: combine questões fáceis, médias e difíceis',
 };
 
+/** Marca as linhas que separam os arquivos no material (`formatMaterial`). */
+const FILE_HEADER_MARK = '===';
+const MAX_HEADER_FILE_NAME = 100;
+
 /** Exemplo do formato. A DeepSeek pede um exemplo do JSON no prompt (modo JSON). */
 const EXAMPLE: GeneratedQuiz = {
   title: 'Simulado: Fotossíntese',
@@ -44,6 +48,7 @@ export function buildQuizInstructions(
     '- As alternativas incorretas devem ser plausíveis, do mesmo assunto e de tamanho parecido com a correta.',
     '- Não use alternativas como "todas as anteriores" ou "nenhuma das anteriores": a ordem das alternativas será embaralhada.',
     '- Distribua as questões pelos principais tópicos do material, sem repetir perguntas.',
+    `- O material pode vir de vários arquivos: cada um começa com uma linha "${FILE_HEADER_MARK} Arquivo N de M: nome ${FILE_HEADER_MARK}". Nesse caso, distribua as questões entre todos os arquivos, em proporção ao conteúdo de cada um.`,
     '- Use apenas informações presentes no material; não invente fatos.',
     '- A explicação justifica a resposta correta com base no material, em 1 a 3 frases, sem citar a letra da alternativa.',
     '- O título é curto e indica o assunto, por exemplo "Simulado: Fotossíntese".',
@@ -52,6 +57,37 @@ export function buildQuizInstructions(
     'Responda somente com um objeto JSON válido, sem nenhum texto antes ou depois, neste formato:',
     JSON.stringify(EXAMPLE, null, 2),
   ].join('\n');
+}
+
+/** O texto extraído de um dos arquivos enviados. */
+export interface MaterialPart {
+  fileName: string;
+  text: string;
+}
+
+/**
+ * Junta os arquivos num material só. Com um arquivo, é o texto dele; com mais,
+ * cada texto vem depois de uma linha "=== Arquivo 2 de 3: resumo.docx ===",
+ * que as instruções explicam à IA.
+ */
+export function formatMaterial(parts: readonly MaterialPart[]): string {
+  if (parts.length === 1) return parts[0].text;
+  return parts
+    .map(
+      (part, index) =>
+        `${FILE_HEADER_MARK} Arquivo ${index + 1} de ${parts.length}: ${headerFileName(part.fileName)} ${FILE_HEADER_MARK}\n${part.text}`,
+    )
+    .join('\n\n');
+}
+
+/** O nome vem do aluno: numa linha só, sem sinais que imitem a marcação. */
+function headerFileName(fileName: string): string {
+  const clean = fileName
+    .replace(/[\p{Cc}<>=]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_HEADER_FILE_NAME);
+  return clean || 'sem nome';
 }
 
 /** Mensagem do usuário: o material, delimitado para não ser lido como instrução. */

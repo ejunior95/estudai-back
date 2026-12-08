@@ -1,9 +1,15 @@
 /**
- * Um PDF válido, de uma página, com `text` escrito em Helvetica. Só ASCII: o
- * texto entra cru no content stream. Usado nos testes de extração.
+ * Um PDF válido, de uma página, com o texto escrito em Helvetica, uma linha
+ * por item de `lines`. Só ASCII: o texto entra cru no content stream. Cada
+ * linha precisa caber na largura da página (cerca de 90 caracteres), senão o
+ * pdf.js descarta o que passa. Usado nos testes de extração.
  */
-export function minimalPdf(text: string): Buffer {
-  const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
+export function minimalPdf(lines: string | readonly string[]): Buffer {
+  const shown = [lines]
+    .flat()
+    .map((line) => `(${line}) Tj`)
+    .join(' 0 -14 Td ');
+  const stream = `BT /F1 12 Tf 72 720 Td ${shown} ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

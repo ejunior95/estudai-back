@@ -33,7 +33,7 @@ export class DocumentTextService {
     const type = detectDocumentType(document.fileName, document.content);
     if (!type) {
       throw new UnsupportedMediaTypeException(
-        'Formato não suportado. Envie um arquivo PDF, DOCX, DOC, TXT ou MD.',
+        `Formato não suportado em "${document.fileName}". Envie arquivos PDF, DOCX, DOC, TXT ou MD.`,
       );
     }
 
@@ -41,7 +41,7 @@ export class DocumentTextService {
     try {
       raw = await this.readRaw(type, document.content);
     } catch (error) {
-      throw this.unreadable(type, error);
+      throw this.unreadable(type, document.fileName, error);
     }
     return { type, text: normalizeText(raw) };
   }
@@ -71,13 +71,15 @@ export class DocumentTextService {
     }
   }
 
+  /** Mensagens com o nome do arquivo: o envio pode ter vários. O log não o leva. */
   private unreadable(
     type: DocumentType,
+    fileName: string,
     error: unknown,
   ): UnprocessableEntityException {
     if (error instanceof PasswordException) {
       return new UnprocessableEntityException(
-        'Este PDF está protegido por senha. Remova a senha e envie de novo.',
+        `O PDF "${fileName}" está protegido por senha. Remova a senha e envie de novo.`,
       );
     }
     this.logger.warn('Falha ao ler o documento', {
@@ -85,7 +87,7 @@ export class DocumentTextService {
       error: error instanceof Error ? error.message : String(error),
     });
     return new UnprocessableEntityException(
-      'Não foi possível ler o arquivo. Ele pode estar corrompido; tente salvá-lo de novo ou enviar em outro formato.',
+      `Não foi possível ler "${fileName}". Ele pode estar corrompido; tente salvá-lo de novo ou enviar em outro formato.`,
     );
   }
 }
