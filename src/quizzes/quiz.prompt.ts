@@ -14,7 +14,7 @@ const MAX_HEADER_FILE_NAME = 100;
 
 /** Exemplo do formato. A DeepSeek pede um exemplo do JSON no prompt (modo JSON). */
 const EXAMPLE: GeneratedQuiz = {
-  title: 'Simulado: Fotossíntese',
+  title: 'Fotossíntese',
   questions: [
     {
       statement:
