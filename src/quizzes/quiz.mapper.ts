@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import type { Video } from '../videos/youtube-search.service.js';
 import {
   OPTION_IDS,
   type Difficulty,
@@ -10,7 +11,9 @@ import {
 export interface QuizResponse {
   id: string;
   title: string;
-  /** Nomes dos arquivos enviados, na ordem do envio. */
+  /** O assunto digitado, no simulado por assunto; `null` quando veio de arquivos. */
+  topic: string | null;
+  /** Nomes dos arquivos enviados, na ordem do envio. Vazio no simulado por assunto. */
   sourceFileNames: string[];
   /**
    * @deprecated Use `sourceFileNames`. Os nomes unidos por ", ", para abas com
@@ -21,6 +24,10 @@ export interface QuizResponse {
   difficulty: Difficulty;
   /** O material passou de MAX_INPUT_CHARS e só o início dos arquivos mais longos foi usado. */
   truncated: boolean;
+  /** Termos que a IA sugeriu para buscar vídeos (o front monta o link de busca). */
+  videoSearchQuery: string;
+  /** De 0 a 4. Vazia sem `YOUTUBE_API_KEY` ou quando a busca falha. */
+  videos: Video[];
   questions: QuizQuestion[];
 }
 
@@ -29,14 +36,18 @@ export interface QuizQuestion {
   statement: string;
   options: { id: OptionId; text: string }[];
   correctOptionId: OptionId;
+  /** Ajuda para pensar na resposta, sem entregá-la. */
+  hint: string;
   explanation: string;
 }
 
 export interface QuizMeta {
+  topic: string | null;
   sourceFileNames: string[];
   difficulty: Difficulty;
   truncated: boolean;
   questionCount: number;
+  videos: Video[];
 }
 
 /** Inteiro aleatório em [0, max). */
@@ -55,11 +66,14 @@ export function toQuizResponse(
   return {
     id: randomUUID(),
     title: generated.title,
+    topic: meta.topic,
     sourceFileNames: meta.sourceFileNames,
     sourceFileName: meta.sourceFileNames.join(', '),
     createdAt: new Date().toISOString(),
     difficulty: meta.difficulty,
     truncated: meta.truncated,
+    videoSearchQuery: generated.videoSearchQuery,
+    videos: meta.videos,
     questions: generated.questions
       .slice(0, meta.questionCount)
       .map((question, index) => {
@@ -75,6 +89,7 @@ export function toQuizResponse(
             text: option.text,
           })),
           correctOptionId: OPTION_IDS[correctIndex],
+          hint: question.hint,
           explanation: question.explanation,
         };
       }),

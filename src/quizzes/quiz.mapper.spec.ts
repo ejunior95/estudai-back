@@ -3,10 +3,12 @@ import { toQuizResponse, type QuizMeta } from './quiz.mapper.js';
 
 describe('toQuizResponse', () => {
   const meta: QuizMeta = {
+    topic: null,
     sourceFileNames: ['aula.pdf'],
     difficulty: 'mixed',
     truncated: false,
     questionCount: 3,
+    videos: [],
   };
 
   it('numera as questões e descarta as que passam do pedido', () => {
@@ -61,5 +63,36 @@ describe('toQuizResponse', () => {
     });
     expect(quiz.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Date(quiz.createdAt).toISOString()).toBe(quiz.createdAt);
+  });
+
+  it('mantém a dica de cada questão e os termos de busca', () => {
+    const quiz = toQuizResponse(fakeGeneratedQuiz(2), meta);
+    expect(quiz.questions.map((question) => question.hint)).toEqual([
+      'Dica 1: pense no papel da luz.',
+      'Dica 2: pense no papel da luz.',
+    ]);
+    expect(quiz.videoSearchQuery).toBe('fotossíntese aula');
+  });
+
+  it('leva o assunto e os vídeos do simulado por assunto', () => {
+    const video = {
+      id: 'abcdefghijk',
+      title: 'Aula de fotossíntese',
+      channelTitle: 'Canal',
+      url: 'https://www.youtube.com/watch?v=abcdefghijk',
+      thumbnailUrl: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',
+    };
+    const quiz = toQuizResponse(fakeGeneratedQuiz(3), {
+      ...meta,
+      topic: 'Fotossíntese',
+      sourceFileNames: [],
+      videos: [video],
+    });
+    expect(quiz).toMatchObject({
+      topic: 'Fotossíntese',
+      sourceFileNames: [],
+      sourceFileName: '',
+      videos: [video],
+    });
   });
 });

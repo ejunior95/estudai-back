@@ -6,6 +6,7 @@ import { envSchema } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
 import { createAiOptions } from './llm/ai-options.factory.js';
 import { QuizzesModule } from './quizzes/quizzes.module.js';
+import { RateLimitModule } from './rate-limit/rate-limit.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -18,6 +19,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'estudai-back',
+      // O Observe grava a URL das chamadas de saída. Os termos de busca dos
+      // vídeos vão no `?q=` da URL do YouTube e não podem ir para os traces.
+      redaction: { keys: ['q'] },
     }),
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     AiModule.forRootAsync({
@@ -25,6 +29,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       inject: [ConfigService],
       useFactory: createAiOptions,
     }),
+    RateLimitModule,
     HealthModule,
     QuizzesModule,
   ],

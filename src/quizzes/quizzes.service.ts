@@ -10,11 +10,16 @@ import {
   type SourceDocument,
 } from '../documents/document-text.service.js';
 import type { DocumentType } from '../documents/document-type.js';
+import { YoutubeSearchService } from '../videos/youtube-search.service.js';
 import { buildMaterial } from './material.js';
 import { QuizGeneratorService } from './quiz-generator.service.js';
 import { toQuizResponse, type QuizResponse } from './quiz.mapper.js';
 import type { MaterialPart } from './quiz.prompt.js';
-import type { CreateQuiz } from './quizzes.schemas.js';
+import type {
+  CreateQuiz,
+  CreateTopicQuiz,
+  TopicVerdict,
+} from './quizzes.schemas.js';
 
 /**
  * Abaixo disso, por arquivo, não há conteúdo para um simulado (ex.: PDF
@@ -22,7 +27,25 @@ import type { CreateQuiz } from './quizzes.schemas.js';
  */
 export const MIN_MATERIAL_CHARS = 200;
 
-/** Fluxo do simulado: texto dos arquivos → corte no limite → IA → resposta. */
+/** 422 do simulado por assunto: uma mensagem fixa por veredito da IA. */
+export const TOPIC_REJECTION_MESSAGES: Record<
+  Exclude<TopicVerdict, 'ok'>,
+  string
+> = {
+  unclear:
+    'Não entendemos o assunto. Escreva um tema de estudo, como "Revolução Francesa" ou "equações do 2º grau".',
+  not_a_topic:
+    'Isso não parece um assunto de estudo. Escreva só o tema que você quer treinar, como "fotossíntese" ou "Brasil Colônia".',
+  unsafe:
+    'Não podemos gerar um simulado sobre esse assunto. Escolha outro tema de estudo.',
+  needs_material:
+    'Esse assunto depende de um material específico. Envie o arquivo (PDF, DOCX, DOC, TXT ou MD) para gerar o simulado a partir dele.',
+};
+
+/**
+ * Fluxo do simulado: texto dos arquivos (ou o assunto) → IA → vídeos →
+ * resposta.
+ */
 @Injectable()
 export class QuizzesService {
   private readonly logger = new Logger(QuizzesService.name);
@@ -30,6 +53,7 @@ export class QuizzesService {
   constructor(
     private readonly documents: DocumentTextService,
     private readonly generator: QuizGeneratorService,
+    private readonly videos: YoutubeSearchService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -59,17 +83,24 @@ export class QuizzesService {
       this.config.get('MAX_INPUT_CHARS', { infer: true }),
     );
 
-    const generated = await this.generator.generate(material, input);
+    const generated = await this.generator.generate(
+      { kind: 'material', text: material },
+      input,
+    );
+    const videos = await this.videos.search(generated.videoSearchQuery);
     const quiz = toQuizResponse(generated, {
+      topic: null,
       sourceFileNames: documents.map((document) => document.fileName),
       difficulty: input.difficulty,
       truncated,
       questionCount: input.questionCount,
+      videos,
     });
 
     // Só metadados: o material, as questões e os nomes dos arquivos nunca vão
     // para o log.
     this.logger.log('Simulado criado', {
+      source: 'material',
       files: documents.length,
       types,
       bytes: documents.reduce(
@@ -78,7 +109,50 @@ export class QuizzesService {
       ),
       chars: material.length,
       truncated,
+      previousQuestions: input.previousQuestions.length,
       questions: quiz.questions.length,
+      videos: videos.length,
+      ms: Math.round(performance.now() - startedAt),
+    });
+    return quiz;
+  }
+
+  /**
+   * Simulado a partir de um assunto digitado. Antes de gerar, a IA confere se
+   * o texto serve; se não servir, responde 422 sem gastar com a geração.
+   */
+  async createFromTopic(input: CreateTopicQuiz): Promise<QuizResponse> {
+    const startedAt = performance.now();
+    const verdict = await this.generator.checkTopic(input.topic);
+    if (verdict !== 'ok') {
+      // O assunto é texto do aluno: só o veredito e o tamanho vão para o log.
+      this.logger.log('Assunto recusado', {
+        verdict,
+        chars: input.topic.length,
+      });
+      throw new UnprocessableEntityException(TOPIC_REJECTION_MESSAGES[verdict]);
+    }
+
+    const generated = await this.generator.generate(
+      { kind: 'topic', topic: input.topic },
+      input,
+    );
+    const videos = await this.videos.search(generated.videoSearchQuery);
+    const quiz = toQuizResponse(generated, {
+      topic: input.topic,
+      sourceFileNames: [],
+      difficulty: input.difficulty,
+      truncated: false,
+      questionCount: input.questionCount,
+      videos,
+    });
+
+    this.logger.log('Simulado criado', {
+      source: 'topic',
+      chars: input.topic.length,
+      previousQuestions: input.previousQuestions.length,
+      questions: quiz.questions.length,
+      videos: videos.length,
       ms: Math.round(performance.now() - startedAt),
     });
     return quiz;

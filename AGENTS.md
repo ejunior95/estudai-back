@@ -27,7 +27,7 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
-In this project, `src/main.ts` creates the app, applies `configureApp()` from `src/app.setup.ts` (the `/api` prefix, CORS, validation and shutdown hooks; the e2e test reuses it) and listens on `PORT` (3001 by default, read through `ConfigService`). `src/app.module.ts` is the root module that imports the others; the EstudAI section below maps the feature modules. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
+In this project, `src/main.ts` creates the app, applies `configureApp()` from `src/app.setup.ts` (`trust proxy`, the `/api` prefix, CORS, validation and shutdown hooks; the e2e test reuses it) and listens on `PORT` (3001 by default, read through `ConfigService`). `src/app.module.ts` is the root module that imports the others; the EstudAI section below maps the feature modules. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
@@ -51,26 +51,36 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
 ### Módulos
 
 - **`src/app.setup.ts`.** Define `configureApp()`, usado pelo `main.ts` e pelo e2e. Ele aplica:
+  - `trust proxy` igual a 1: atrás do proxy do Railway, o IP do aluno vem do `X-Forwarded-For`;
   - o prefixo `/api` (exceto em `/health`);
   - CORS só para `FRONTEND_URL`;
   - o `StandardSchemaValidationPipe` global;
   - os shutdown hooks.
 - **`src/config/env.schema.ts`.** Schema Zod do `.env`, validado no boot pelo `ConfigModule`. Valor vazio conta como não definido. Leia a config com `ConfigService<Env, true>` e `{ infer: true }`, nunca direto de `process.env`.
 - **`src/llm/ai-options.factory.ts`.** Modelo `default` do `AiModule`: DeepSeek, com thinking desligado, timeout de 120 s e 2 tentativas.
-- **`src/health/`.** `GET /health`.
+- **`src/health/`.** `GET /health`, fora do rate limit (`@SkipRateLimit()`).
+- **`src/rate-limit/`.** `RateLimitModule`: o `ThrottlerGuard` global do `@nestjs/throttler`, com dois limites por IP, `minute` e `day` (`RATE_LIMIT_PER_MINUTE` e `RATE_LIMIT_PER_DAY`).
+  - Um contador só para as duas rotas de geração (`generateKey`), e a 429 com mensagem em pt-BR para cada limite.
+  - Para tirar uma rota do limite, use `@SkipRateLimit()` (`rate-limits.ts`). O `@SkipThrottle()` sem argumento só pula o limite `default`, que aqui não existe.
+- **`src/videos/`.** `YoutubeSearchService.search()`: até 4 vídeos da YouTube Data API v3 (`search.list`), em português, com SafeSearch estrito e de 4 a 20 min.
+  - Nunca falha: sem `YOUTUBE_API_KEY`, com erro, sem cota ou depois de 4 s, devolve `[]`.
+  - A chave vai no header `X-Goog-Api-Key`, nunca na URL. Os títulos chegam com entidades HTML (`decode-html-entities.ts`).
+  - O back monta `url` e `thumbnailUrl` a partir do id, depois de validá-lo.
 - **`src/documents/`.** `DocumentTextService.extract()`:
   - detecta o tipo (`document-type.ts`);
   - lê o arquivo;
   - decodifica e normaliza o texto (`decode-text.ts`, `normalize-text.ts`).
-- **`src/quizzes/`.** `POST /api/quizzes`:
-  - `quizzes.controller.ts` recebe o multipart com `FilesInterceptor('file', MAX_FILES)`: até 5 arquivos, todos no campo `file`. Os limites do Multer ficam em `quizzes.module.ts`.
+- **`src/quizzes/`.** `POST /api/quizzes` e `POST /api/quizzes/from-topic`:
+  - `quizzes.controller.ts` recebe o multipart com `FilesInterceptor('file', MAX_FILES)`: até 5 arquivos, todos no campo `file`. Os limites do Multer ficam em `quizzes.module.ts`. A rota `from-topic` recebe JSON.
   - `material-files.pipe.ts` exige ao menos um arquivo e confere a soma dos tamanhos com `MAX_UPLOAD_MB` (413). O Multer só limita cada arquivo.
   - `upload-errors.interceptor.ts` troca as mensagens em inglês dos limites do Multer por pt-BR. Ele vem antes do `FilesInterceptor` no `@UseInterceptors`, para envolvê-lo.
-  - `quizzes.service.ts` extrai o texto de cada arquivo, um por vez, exige 200 caracteres ou mais em cada um, monta o material, gera o simulado e monta a resposta.
+  - `quizzes.service.ts`:
+    - `create()` extrai o texto de cada arquivo, um por vez, exige 200 caracteres ou mais em cada um, monta o material, gera o simulado, busca os vídeos e monta a resposta;
+    - `createFromTopic()` pede à IA um veredito sobre o assunto. Fora de `ok`, responde 422 com a mensagem fixa do veredito (`TOPIC_REJECTION_MESSAGES`), sem gerar nada. Com `ok`, gera o simulado e busca os vídeos.
   - `material.ts` junta os textos dentro de `MAX_INPUT_CHARS`, repartindo o limite entre os arquivos: um arquivo curto entra inteiro, e só os longos são cortados.
-  - `quiz-generator.service.ts` chama a IA, tenta de novo uma vez se o JSON vier inválido e traduz os erros em respostas HTTP.
+  - `quiz-generator.service.ts`: `generate()`, a partir do material ou do assunto, e `checkTopic()`. Tenta de novo uma vez se o JSON vier inválido e traduz os erros em respostas HTTP.
   - `quiz.prompt.ts` monta as instruções e o prompt, em pt-BR. Com vários arquivos, `formatMaterial()` põe cada texto depois de uma linha `=== Arquivo N de M: nome ===`.
-  - `quizzes.schemas.ts` define os campos do formulário e o formato que a IA deve devolver.
+  - `quizzes.schemas.ts` define os campos das duas rotas, o formato que a IA deve devolver e o veredito da checagem do assunto. `MIN_TOPIC_CHARS`, `MAX_TOPIC_CHARS`, `MAX_PREVIOUS_QUESTIONS` e `MAX_PREVIOUS_QUESTION_CHARS` são iguais aos do front.
   - `quiz.mapper.ts` define `QuizResponse`, a resposta da API, e embaralha as alternativas. `sourceFileName` está depreciado em favor de `sourceFileNames`: fica até não haver mais abas com o front antigo.
 
 ### Variáveis de ambiente
@@ -84,6 +94,9 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
 | `DEEPSEEK_MODEL` | `deepseek-flash` | Modelo. `deepseek-v4-pro` dá mais qualidade e custa cerca de 4x mais |
 | `MAX_UPLOAD_MB` | `10` | Limite do envio, somando todos os arquivos, até 50. Precisa ser igual ao `MAX_UPLOAD_MB` de `estudai-front/lib/upload-rules.ts` |
 | `MAX_INPUT_CHARS` | `100000` | Máximo de caracteres enviados à IA, somando os arquivos e os cabeçalhos entre eles. O resto é cortado e a resposta sai com `truncated: true` |
+| `YOUTUBE_API_KEY` | Opcional | Chave da YouTube Data API v3, para sugerir vídeos. Sem ela, a resposta sai com `videos: []` |
+| `RATE_LIMIT_PER_MINUTE` | `5` | Simulados por IP a cada minuto, somando as duas rotas de geração |
+| `RATE_LIMIT_PER_DAY` | `100` | Simulados por IP a cada 24 h. Folgado porque os alunos de uma escola costumam sair pelo mesmo IP |
 
 - `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` são do NestJS Observe (veja a seção acima).
 - Para criar uma variável nova:
@@ -101,6 +114,7 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
 - **Healthcheck.** Aponte o healthcheck do serviço para `/health`, que fica fora do prefixo `/api`. É só liveness: não testa a DeepSeek, para não gastar dinheiro a cada verificação.
 - **Variáveis.** Todas as da tabela acima e as do Observe ficam no painel do serviço, nunca em arquivo. Em produção:
   - `NODE_ENV=production`;
+  - `YOUTUBE_API_KEY`, se quiser vídeos: no Google Cloud, ative a YouTube Data API v3 e crie uma chave restrita a essa API. A cota padrão dá cerca de 100 buscas por dia e zera à meia-noite do horário do Pacífico. Cada simulado gasta uma busca;
   - `FRONTEND_URL` com o domínio real da Vercel, sem barra final. O CORS compara a origem exata, então um domínio de preview ou um domínio extra precisa ser listado, separado por vírgula;
   - `OBSERVE_APP_KEY` e `OBSERVE_APP_SECRET` definidos, senão não há telemetria.
 - **Stateless.** Os arquivos do aluno ficam em memória (Multer) e nada vai para disco. Não adicione volume, cache em arquivo nem estado em memória que precise sobreviver entre requisições.
@@ -108,9 +122,10 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
 - **Encerramento.** `enableShutdownHooks()` faz o Nest tratar o `SIGTERM` do deploy e terminar as requisições em andamento. Não o remova.
 - **Requisições longas.** Gerar um simulado leva de segundos a alguns minutos: o timeout da IA é 120 s, com tentativas. Se mexer nesses tempos, confira se o proxy do Railway não corta a conexão antes da resposta.
 - **Segurança e custo.**
-  - O back é público e cada chamada paga a DeepSeek. O CORS só barra navegadores: `curl` passa.
-  - O rate limit (`@nestjs/throttler`) é pendência prioritária. Ao ligá-lo, ative `trust proxy` no Express, porque o Railway fica na frente do app.
-  - Logs vão para o Railway, que é de terceiros: nunca registre o material, as questões ou chaves.
+  - O back é público e cada chamada paga a DeepSeek. O CORS só barra navegadores: `curl` passa. Por isso há rate limit por IP (`src/rate-limit/`).
+  - Os contadores do rate limit ficam em memória, por instância: zeram a cada deploy, e com mais de uma instância cada uma conta separado. Para um limite exato entre instâncias, seria preciso um storage compartilhado (Redis).
+  - O `trust proxy` vale 1 porque há um proxy (o do Railway) na frente do app. Se puser outro na frente, como um CDN, ajuste o número de saltos, senão o rate limit vê o IP do proxy.
+  - Logs vão para o Railway, que é de terceiros: nunca registre o material, o assunto, as questões, os termos de busca dos vídeos ou chaves.
 
 ### Extração de texto
 
@@ -135,15 +150,17 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
 - **Modelos.**
   - Válidos: `deepseek-flash` e `deepseek-v4-pro`.
   - Aposentados em 24/07/2026, não use: `deepseek-chat` e `deepseek-reasoner`.
-- **Chamada.** O simulado sai de `AiService.generateObject()` com `generatedQuizSchema`.
+- **Chamadas.** O simulado sai de `AiService.generateObject()` com `generatedQuizSchema`. No simulado por assunto, antes dele, `checkTopic()` pede só o veredito (`topicCheckSchema`), com poucos tokens.
 - **JSON em modo de compatibilidade.**
   - A DeepSeek não aceita JSON Schema estrito, então o AI SDK injeta o schema no system message e registra o aviso `responseFormat JSON schema ... compatibility mode`. Esse aviso é esperado.
   - Por isso as instruções trazem um exemplo de JSON, e o Zod valida a saída: 4 alternativas A–D únicas, com a correta entre elas.
 - **Prompt (`quiz.prompt.ts`).**
-  - O material vai entre `<material>` e é tratado como dado, nunca como instrução, contra prompt injection.
-  - A IA não pode usar fatos de fora do material.
-  - A explicação não cita a letra da alternativa, porque o servidor embaralha as alternativas depois.
-- **Limites.** `maxOutputTokens` é 1000 mais 450 por questão. Questões além das pedidas são descartadas.
+  - O material vai entre `<material>`, o assunto entre `<assunto>` e o texto da checagem entre `<texto>`. Tudo é tratado como dado, nunca como instrução, contra prompt injection.
+  - No simulado do material, a IA não pode usar fatos de fora dele. No do assunto, usa conhecimento consolidado, sem fatos controversos nem recentes.
+  - A explicação e a dica (`hint`) não citam a letra da alternativa, porque o servidor embaralha as alternativas depois. A dica não entrega a resposta.
+  - A IA também devolve `videoSearchQuery`, os termos para buscar vídeos.
+  - **Questões anteriores.** "Gerar outro simulado" manda `previousQuestions`, os enunciados já usados. Eles vão no fim da mensagem, entre `<questoes_anteriores>`, e as instruções não mudam. Assim o começo da conversa (instruções e material) se repete, e a DeepSeek cobra menos pelo trecho em cache (`cachedInputTokens` no log).
+- **Limites.** `maxOutputTokens` é 1000 mais 500 por questão. Questões além das pedidas são descartadas.
 - **Erros.**
 
   | Erro | Resposta |
@@ -153,15 +170,20 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
   | `AiModelError` por outro motivo | 502 |
 
   As mensagens para o aluno ficam em `quiz-generator.service.ts`.
-- **Logs.** Só metadados: quantidade e tipos de arquivo, bytes, caracteres, tokens e duração. Nunca registre o material, as questões, os nomes dos arquivos ou chaves.
+- **Logs.** Só metadados: quantidade e tipos de arquivo, bytes, caracteres, tokens, veredito da checagem, quantidade de vídeos e duração. Nunca registre o material, o assunto, as questões, os termos de busca, os nomes dos arquivos ou chaves.
+  - O Observe grava a URL das chamadas de saída. Os termos de busca vão no `?q=` da URL do YouTube, e por isso o `ObserveModule` mascara a chave `q` (`redaction.keys`, em `app.module.ts`). Se outra chamada de saída levar conteúdo na URL, mascare a chave do mesmo jeito.
 
 ### Testes
 
-- **Unitários.** Ficam em `*.spec.ts`, ao lado do código. Cobrem detecção, decodificação, normalização, extração, material (repartição do limite), mapper, gerador e serviço.
+- **Unitários.** Ficam em `*.spec.ts`, ao lado do código. Cobrem detecção, decodificação, normalização, extração, material (repartição do limite), mapper, gerador, serviço e a busca de vídeos (com o `fetch` falso).
   - Os PDFs e DOCX de teste são gerados por funções em `test/fixtures/`. O `minimalPdf()` recebe uma linha ou uma lista de linhas: o pdf.js descarta o que passa da largura da página.
   - DOC não tem fixture: teste com um arquivo real.
-- **E2E.** `test/app.e2e-spec.ts` sobe o `AppModule` de verdade com `overrideModels`. Ele define uma `DEEPSEEK_API_KEY` falsa antes de importar o módulo.
-- **IA nos testes.** Use sempre o `FakeModel` de `@nestjs/ai/testing`, nunca a API real.
+- **E2E.** `test/app.e2e-spec.ts` sobe o `AppModule` de verdade com `overrideModels`. Antes de importar o módulo, define uma `DEEPSEEK_API_KEY` falsa, esvazia a `YOUTUBE_API_KEY` e baixa o limite por minuto.
+  - O `FakeModel` é uma função: responde a checagem do assunto ou o simulado, conforme as instruções.
+  - O `YoutubeSearchService` é trocado por um falso (`overrideProvider`).
+  - Cada requisição sai de um IP novo, pelo `X-Forwarded-For`, para o rate limit não misturar os testes. O teste do 429 usa um IP fixo.
+- **IA e YouTube nos testes.** Use sempre o `FakeModel` de `@nestjs/ai/testing` e um `fetch` ou serviço falso, nunca as APIs reais.
+- **Hooks do Vitest.** Escreva `beforeEach(() => { mock.mockReset(); })`, com chaves: uma função devolvida pelo hook vira limpeza, e o mock seria chamado depois de cada teste.
 - **Antes de entregar,** rode:
 
   ```bash

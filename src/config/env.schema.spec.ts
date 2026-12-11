@@ -15,7 +15,17 @@ describe('envSchema', () => {
       DEEPSEEK_MODEL: 'deepseek-flash',
       MAX_UPLOAD_MB: 10,
       MAX_INPUT_CHARS: 100_000,
+      RATE_LIMIT_PER_MINUTE: 5,
+      RATE_LIMIT_PER_DAY: 100,
     });
+  });
+
+  it('deixa a chave do YouTube opcional, e vazia conta como ausente', () => {
+    const env = envSchema.parse({
+      DEEPSEEK_API_KEY: 'chave',
+      YOUTUBE_API_KEY: '',
+    });
+    expect(env.YOUTUBE_API_KEY).toBeUndefined();
   });
 
   it('converte números vindos como texto', () => {

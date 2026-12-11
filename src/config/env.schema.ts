@@ -31,6 +31,18 @@ export const envSchema = z.preprocess(
     MAX_UPLOAD_MB: z.coerce.number().positive().max(50).default(10),
     /** Teto de caracteres do material enviado à IA; o excedente é cortado. */
     MAX_INPUT_CHARS: z.coerce.number().int().min(1_000).default(100_000),
+    /**
+     * Chave da YouTube Data API v3, para sugerir vídeos no fim do simulado.
+     * Sem ela, a resposta vem com `videos: []` e o resto funciona igual.
+     */
+    YOUTUBE_API_KEY: z.string().min(1).optional(),
+    /** Simulados por IP a cada minuto, somando as duas rotas de geração. */
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(5),
+    /**
+     * Simulados por IP a cada 24 h. Folgado de propósito: os alunos de uma
+     * escola costumam sair pelo mesmo IP.
+     */
+    RATE_LIMIT_PER_DAY: z.coerce.number().int().positive().default(100),
   }),
 );
 
