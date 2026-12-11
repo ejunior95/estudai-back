@@ -11,6 +11,7 @@ import {
 } from '../documents/document-text.service.js';
 import type { DocumentType } from '../documents/document-type.js';
 import { YoutubeSearchService } from '../videos/youtube-search.service.js';
+import { countKeyTerms, type DiscardReason } from './key-terms.js';
 import { buildMaterial } from './material.js';
 import { QuizGeneratorService } from './quiz-generator.service.js';
 import { toQuizResponse, type QuizResponse } from './quiz.mapper.js';
@@ -88,6 +89,7 @@ export class QuizzesService {
       input,
     );
     const videos = await this.videos.search(generated.videoSearchQuery);
+    const discards = discardCounter();
     const quiz = toQuizResponse(generated, {
       topic: null,
       sourceFileNames: documents.map((document) => document.fileName),
@@ -95,10 +97,11 @@ export class QuizzesService {
       truncated,
       questionCount: input.questionCount,
       videos,
+      onKeyTermDiscarded: discards.count,
     });
 
-    // Só metadados: o material, as questões e os nomes dos arquivos nunca vão
-    // para o log.
+    // Só metadados: o material, as questões, os termos-chave e os nomes dos
+    // arquivos nunca vão para o log.
     this.logger.log('Simulado criado', {
       source: 'material',
       files: documents.length,
@@ -111,6 +114,10 @@ export class QuizzesService {
       truncated,
       previousQuestions: input.previousQuestions.length,
       questions: quiz.questions.length,
+      // Quantos termos-chave ficaram depois do filtro: comparado ao do log da
+      // IA, mostra quantos foram descartados.
+      keyTerms: countKeyTerms(quiz.questions),
+      keyTermsDiscarded: discards.byReason,
       videos: videos.length,
       ms: Math.round(performance.now() - startedAt),
     });
@@ -138,6 +145,7 @@ export class QuizzesService {
       input,
     );
     const videos = await this.videos.search(generated.videoSearchQuery);
+    const discards = discardCounter();
     const quiz = toQuizResponse(generated, {
       topic: input.topic,
       sourceFileNames: [],
@@ -145,6 +153,7 @@ export class QuizzesService {
       truncated: false,
       questionCount: input.questionCount,
       videos,
+      onKeyTermDiscarded: discards.count,
     });
 
     this.logger.log('Simulado criado', {
@@ -152,11 +161,24 @@ export class QuizzesService {
       chars: input.topic.length,
       previousQuestions: input.previousQuestions.length,
       questions: quiz.questions.length,
+      keyTerms: countKeyTerms(quiz.questions),
+      keyTermsDiscarded: discards.byReason,
       videos: videos.length,
       ms: Math.round(performance.now() - startedAt),
     });
     return quiz;
   }
+}
+
+/** Conta os termos-chave descartados por motivo: só números, para o log. */
+function discardCounter() {
+  const byReason: Partial<Record<DiscardReason, number>> = {};
+  return {
+    byReason,
+    count: (reason: DiscardReason) => {
+      byReason[reason] = (byReason[reason] ?? 0) + 1;
+    },
+  };
 }
 
 function insufficientTextMessage(type: DocumentType, fileName: string): string {

@@ -74,6 +74,45 @@ describe('toQuizResponse', () => {
     expect(quiz.videoSearchQuery).toBe('fotossíntese aula');
   });
 
+  describe('termos-chave', () => {
+    const definition =
+      'Processo em que as plantas usam a luz para produzir glicose.';
+    const quizWith = (keyTerms: { term: string; definition: string }[]) => {
+      const generated = fakeGeneratedQuiz(1);
+      generated.questions[0].keyTerms = keyTerms;
+      return toQuizResponse(generated, { ...meta, questionCount: 1 });
+    };
+
+    it('mantém só os termos do enunciado, com a grafia dele', () => {
+      // O enunciado é "Pergunta 1 sobre fotossíntese?": "clorofila" não está nele.
+      const quiz = quizWith([
+        { term: 'FOTOSSÍNTESE', definition },
+        { term: 'clorofila', definition },
+      ]);
+      expect(quiz.questions[0].keyTerms).toEqual([
+        { term: 'fotossíntese', definition },
+      ]);
+    });
+
+    it('descarta o termo cuja explicação cita a alternativa correta', () => {
+      const quiz = quizWith([
+        {
+          term: 'fotossíntese',
+          definition: 'Tem a ver com a resposta certa 1.',
+        },
+      ]);
+      expect(quiz.questions[0].keyTerms).toEqual([]);
+    });
+
+    it('leva os termos de cada questão, mesmo com as alternativas embaralhadas', () => {
+      const quiz = toQuizResponse(fakeGeneratedQuiz(2), meta, () => 0);
+      expect(quiz.questions.map((question) => question.keyTerms)).toEqual([
+        [{ term: 'fotossíntese', definition }],
+        [{ term: 'fotossíntese', definition }],
+      ]);
+    });
+  });
+
   it('leva o assunto e os vídeos do simulado por assunto', () => {
     const video = {
       id: 'abcdefghijk',

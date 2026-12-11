@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ResilienceTimeoutError } from '@nestjs/resilience';
+import { countKeyTerms } from './key-terms.js';
 import {
   buildQuizInstructions,
   buildQuizPrompt,
@@ -104,6 +105,8 @@ export class QuizGeneratorService {
           attempt,
           source: source.kind,
           questions: object.questions.length,
+          // Quantos termos-chave a IA sugeriu; só o número, nunca o texto.
+          keyTerms: countKeyTerms(object.questions),
           previousQuestions: options.previousQuestions.length,
           inputTokens: usage.inputTokens,
           cachedInputTokens: usage.cachedInputTokens,

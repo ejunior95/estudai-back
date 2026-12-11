@@ -1,6 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Video } from '../videos/youtube-search.service.js';
 import {
+  selectKeyTerms,
+  type DiscardReason,
+  type KeyTerm,
+} from './key-terms.js';
+import {
   OPTION_IDS,
   type Difficulty,
   type GeneratedQuiz,
@@ -39,6 +44,11 @@ export interface QuizQuestion {
   /** Ajuda para pensar na resposta, sem entregá-la. */
   hint: string;
   explanation: string;
+  /**
+   * De 0 a 3, na ordem do enunciado. Cada `term` aparece em `statement`
+   * exatamente assim, como palavra inteira, e nenhum se sobrepõe a outro.
+   */
+  keyTerms: KeyTerm[];
 }
 
 export interface QuizMeta {
@@ -48,6 +58,8 @@ export interface QuizMeta {
   truncated: boolean;
   questionCount: number;
   videos: Video[];
+  /** Chamado a cada termo-chave descartado, para o log contar os motivos. */
+  onKeyTermDiscarded?: (reason: DiscardReason) => void;
 }
 
 /** Inteiro aleatório em [0, max). */
@@ -91,6 +103,12 @@ export function toQuizResponse(
           correctOptionId: OPTION_IDS[correctIndex],
           hint: question.hint,
           explanation: question.explanation,
+          keyTerms: selectKeyTerms(
+            question.statement,
+            question.keyTerms,
+            shuffled[correctIndex].text,
+            meta.onKeyTermDiscarded,
+          ),
         };
       }),
   };

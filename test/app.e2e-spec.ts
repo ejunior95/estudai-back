@@ -18,9 +18,11 @@ interface QuizBody {
   videos: { id: string }[];
   questions: {
     id: number;
+    statement: string;
     options: { id: string; text: string }[];
     correctOptionId: string;
     hint: string;
+    keyTerms: { term: string; definition: string }[];
   }[];
 }
 
@@ -147,6 +149,22 @@ describe('EstudAI API (e2e)', () => {
     expect(videos.search).toHaveBeenCalledWith('fotossíntese aula');
     for (const question of body.questions) {
       expect(question.hint).toMatch(/^Dica \d+/);
+    }
+  });
+
+  it('devolve os termos-chave de cada questão, como estão no enunciado', async () => {
+    const res = await postTopic({
+      topic: 'Fotossíntese',
+      questionCount: 5,
+    }).expect(200);
+
+    const body = res.body as QuizBody;
+    expect(body.questions).toHaveLength(5);
+    for (const question of body.questions) {
+      expect(question.keyTerms).toEqual([
+        { term: 'fotossíntese', definition: expect.any(String) as string },
+      ]);
+      expect(question.statement).toContain(question.keyTerms[0].term);
     }
   });
 

@@ -1,3 +1,4 @@
+import { MAX_KEY_TERMS } from './key-terms.js';
 import type {
   Difficulty,
   GeneratedQuiz,
@@ -29,7 +30,7 @@ const PREVIOUS_QUESTIONS_TAG = 'questoes_anteriores';
 /** O que muda entre o simulado do material e o do assunto. */
 const SOURCE_PROMPT: Record<
   QuizSourceKind,
-  { task: string; rules: readonly string[] }
+  { task: string; rules: readonly string[]; keyTermsRule: string }
 > = {
   material: {
     task: 'Crie um simulado de múltipla escolha baseado EXCLUSIVAMENTE no material de estudo enviado pelo aluno entre as tags <material> e </material>.',
@@ -39,6 +40,9 @@ const SOURCE_PROMPT: Record<
       '- Use apenas informações presentes no material; não invente fatos.',
       '- A explicação justifica a resposta correta com base no material, em 1 a 3 frases, sem citar a letra da alternativa.',
     ],
+    // A única exceção a "use apenas informações presentes no material".
+    keyTermsRule:
+      '- Na definição de um termo-chave, siga o material. Se o material usar o termo sem defini-lo, dê a definição consolidada dos livros didáticos, sem contradizer o material: só nesse caso você pode ir além dele.',
   },
   topic: {
     task: 'Crie um simulado de múltipla escolha sobre o assunto que o aluno escreveu entre as tags <assunto> e </assunto>.',
@@ -48,6 +52,8 @@ const SOURCE_PROMPT: Record<
       '- Se o aluno indicar um nível ou um foco, como "para o ENEM" ou "só a parte de genética", siga a indicação.',
       '- A explicação justifica a resposta correta, em 1 a 3 frases, sem citar a letra da alternativa.',
     ],
+    keyTermsRule:
+      '- Na definição de um termo-chave, use conhecimento consolidado, como o dos livros didáticos.',
   },
 };
 
@@ -69,6 +75,18 @@ const EXAMPLE: GeneratedQuiz = {
       hint: 'Pense no pigmento que dá às folhas a sua cor característica.',
       explanation:
         'A clorofila é o pigmento predominante nos cloroplastos e absorve a luz que fornece energia para a produção de glicose.',
+      keyTerms: [
+        {
+          term: 'pigmento',
+          definition:
+            'Substância que absorve parte da luz e reflete o restante; a luz refletida é a cor que enxergamos.',
+        },
+        {
+          term: 'energia luminosa',
+          definition:
+            'Energia transportada pela luz, como a que vem do Sol, que pode ser absorvida e convertida em outras formas de energia.',
+        },
+      ],
     },
   ],
 };
@@ -90,7 +108,7 @@ export function buildQuizInstructions({
   source,
 }: QuizInstructionsOptions): string {
   const tag = SOURCE_TAG[source];
-  const { task, rules } = SOURCE_PROMPT[source];
+  const { task, rules, keyTermsRule } = SOURCE_PROMPT[source];
   return [
     'Você é o EstudAI, um professor experiente que cria simulados para ajudar estudantes brasileiros a revisar o conteúdo.',
     task,
@@ -103,6 +121,9 @@ export function buildQuizInstructions({
     '- Não use alternativas como "todas as anteriores" ou "nenhuma das anteriores": a ordem das alternativas será embaralhada.',
     ...rules,
     '- A dica (hint) ajuda o aluno a raciocinar, em 1 frase: aponta o conceito ou a pista que leva à resposta, sem dizer qual alternativa é a correta, sem repetir o texto dela e sem citar letras.',
+    `- Os termos-chave (keyTerms) são de 0 a ${MAX_KEY_TERMS} palavras ou expressões do enunciado que o aluno pode não conhecer, como conceitos, siglas e termos técnicos, cada uma com 1 a 4 palavras. Copie cada termo exatamente como está no enunciado, com a mesma grafia, flexão e acentuação. Prefira os termos específicos da questão aos do assunto geral do simulado. Não escolha palavras que só aparecem nas alternativas nem palavras do dia a dia. Se o enunciado não tiver termos assim, use uma lista vazia.`,
+    '- A definição (definition) de cada termo-chave explica o termo em 1 ou 2 frases curtas, com até 200 caracteres, sem revelar a resposta, sem descartar alternativas e sem citar letras. Se explicar um termo entregaria a resposta, escolha outro termo ou deixe-o de fora.',
+    keyTermsRule,
     '- O título é curto e indica o assunto, sem a palavra "Simulado", por exemplo "Fotossíntese".',
     '- O videoSearchQuery tem de 2 a 6 palavras em português, para buscar videoaulas no YouTube sobre o assunto central, sem nomes de pessoas, canais ou marcas.',
     `- Se houver questões entre <${PREVIOUS_QUESTIONS_TAG}> e </${PREVIOUS_QUESTIONS_TAG}>, o aluno já as respondeu: crie questões novas, sem repetir nem reformular nenhuma delas, cobrindo outros trechos, detalhes e tópicos.`,
@@ -187,9 +208,13 @@ function withPreviousQuestions(
   return `${prompt}\n\n${wrap(PREVIOUS_QUESTIONS_TAG, list)}`;
 }
 
-/** Tokens de saída com folga para N questões (enunciado, 4 alternativas, dica e explicação). */
+/**
+ * Tokens de saída com folga para N questões (enunciado, 4 alternativas, dica,
+ * explicação e até 3 termos-chave). Uma questão sem termos ocupa uns 300
+ * tokens; cada termo soma uns 55, e até 80 no pior caso.
+ */
 export function maxOutputTokensFor(questionCount: number): number {
-  return 1_000 + questionCount * 500;
+  return 1_000 + questionCount * 750;
 }
 
 /** A checagem devolve só `{ "verdict": "..." }`. */

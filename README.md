@@ -1,6 +1,6 @@
 # estudai-back
 
-API do **EstudAI**. Gera simulados de múltipla escolha com a DeepSeek, a partir do material de estudo do aluno (PDF, DOCX, DOC, TXT ou MD) ou de um assunto digitado. Cada questão traz uma dica, e o simulado vem com sugestões de vídeos do YouTube. A interface fica no repositório `estudai-front`.
+API do **EstudAI**. Gera simulados de múltipla escolha com a DeepSeek, a partir do material de estudo do aluno (PDF, DOCX, DOC, TXT ou MD) ou de um assunto digitado. Cada questão traz uma dica e até 3 termos-chave explicados, e o simulado vem com sugestões de vídeos do YouTube. A interface fica no repositório `estudai-front`.
 
 NestJS 12 (ESM) · `@nestjs/ai` com `@ai-sdk/deepseek` · Zod · Vitest · oxlint
 
@@ -118,7 +118,13 @@ As duas rotas respondem 200 no mesmo formato (resumido):
       ],
       "correctOptionId": "A",
       "hint": "Pense no que aquece a água dos oceanos e dos rios.",
-      "explanation": "A energia que move o ciclo da água vem do Sol, que aquece a água e provoca a evaporação."
+      "explanation": "A energia que move o ciclo da água vem do Sol, que aquece a água e provoca a evaporação.",
+      "keyTerms": [
+        {
+          "term": "ciclo da água",
+          "definition": "Circulação contínua da água entre oceanos, atmosfera e continentes, passando pelos estados líquido, sólido e gasoso."
+        }
+      ]
     }
   ]
 }
@@ -126,6 +132,13 @@ As duas rotas respondem 200 no mesmo formato (resumido):
 
 - O servidor embaralha as alternativas: a resposta certa não fica sempre na mesma letra.
 - `hint` é uma dica que orienta o raciocínio sem entregar a resposta.
+- `keyTerms` traz de 0 a 3 termos do enunciado, cada um com a explicação, para o front destacá-los. O back só devolve um termo que:
+  - aparece no `statement` exatamente como vem em `term`, como palavra inteira (o hífen conta como parte da palavra) e na grafia do enunciado;
+  - não se sobrepõe a outro termo da mesma questão;
+  - tem até 40 caracteres, com explicação de até 300;
+  - tem uma explicação que não cita a alternativa correta.
+
+  A lista vem na ordem do enunciado e vazia quando a IA não sugere termos ou erra o formato: o simulado nunca falha por causa dos termos. No simulado por arquivos, a explicação segue o material; se ele só usa o termo, vale uma definição consolidada de livro didático.
 - `topic` traz o assunto digitado, ou `null` quando o simulado veio de arquivos. No simulado por assunto, `sourceFileNames` vem vazio, `sourceFileName` vem `""` e `truncated` vem `false`.
 - `videos` traz de 0 a 4 vídeos do YouTube, buscados com `videoSearchQuery`. Sem `YOUTUBE_API_KEY`, com a cota esgotada ou com erro na busca, a lista vem vazia: o simulado nunca falha por causa dos vídeos.
 - `sourceFileNames` traz os nomes na ordem do envio. `sourceFileName` está depreciado: são os mesmos nomes unidos por ", ", mantidos para abas com o front antigo.
@@ -200,4 +213,4 @@ Cada simulado gerado é uma chamada paga à DeepSeek, e a API está na internet.
   - Atrás do proxy do Railway, o IP do aluno vem do `X-Forwarded-For` (`trust proxy` igual a 1, em `src/app.setup.ts`). Com outro proxy na frente, como um CDN, ajuste o número de saltos.
   - Os alunos de uma escola costumam sair pelo mesmo IP: por isso o limite diário é folgado.
 - **`FRONTEND_URL`** deve listar só o domínio real do front.
-- **Logs.** O Railway guarda o stdout. A API registra só metadados, nunca o material, o assunto, as questões, os termos de busca ou chaves.
+- **Logs.** O Railway guarda o stdout. A API registra só metadados, nunca o material, o assunto, as questões, os termos-chave, os termos de busca ou chaves.

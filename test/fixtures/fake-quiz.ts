@@ -9,7 +9,11 @@ export const STUDY_TEXT = [
   'Na fase clara, a água é quebrada e o oxigênio é liberado; na fase escura, o gás carbônico é fixado no ciclo de Calvin, produzindo glicose.',
 ].join('\n');
 
-/** O que a IA devolveria: a alternativa A é sempre a correta, antes do embaralhamento. */
+/**
+ * O que a IA devolveria: a alternativa A é sempre a correta, antes do
+ * embaralhamento. Cada questão traz um termo-chave que está no enunciado, e a
+ * explicação dele não cita a resposta.
+ */
 export function fakeGeneratedQuiz(questionCount: number): GeneratedQuiz {
   return {
     title: 'Simulado: Fotossíntese',
@@ -25,6 +29,13 @@ export function fakeGeneratedQuiz(questionCount: number): GeneratedQuiz {
       correctOptionId: 'A',
       hint: `Dica ${index + 1}: pense no papel da luz.`,
       explanation: 'Explicação baseada no material.',
+      keyTerms: [
+        {
+          term: 'fotossíntese',
+          definition:
+            'Processo em que as plantas usam a luz para produzir glicose.',
+        },
+      ],
     })),
   };
 }
