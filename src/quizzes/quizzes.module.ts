@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { MulterModule } from '@nestjs/platform-express';
 import type { Env } from '../config/env.schema.js';
 import { DocumentsModule } from '../documents/documents.module.js';
+import { VideosModule } from '../videos/videos.module.js';
 import { QuizGeneratorService } from './quiz-generator.service.js';
 import { QuizzesController } from './quizzes.controller.js';
 import { MAX_FILES } from './quizzes.schemas.js';
@@ -11,6 +12,7 @@ import { QuizzesService } from './quizzes.service.js';
 @Module({
   imports: [
     DocumentsModule,
+    VideosModule,
     // Arquivos em memória (sem disco), até MAX_FILES por requisição.
     // MAX_UPLOAD_MB é o total do envio: o Multer corta cada arquivo nesse valor
     // (nenhum passa do total sozinho) e o MaterialFilesPipe confere a soma.

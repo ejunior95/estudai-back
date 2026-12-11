@@ -13,6 +13,7 @@ export const STUDY_TEXT = [
 export function fakeGeneratedQuiz(questionCount: number): GeneratedQuiz {
   return {
     title: 'Simulado: Fotossíntese',
+    videoSearchQuery: 'fotossíntese aula',
     questions: Array.from({ length: questionCount }, (_, index) => ({
       statement: `Pergunta ${index + 1} sobre fotossíntese?`,
       options: [
@@ -22,6 +23,7 @@ export function fakeGeneratedQuiz(questionCount: number): GeneratedQuiz {
         { id: 'D', text: 'Errada 3' },
       ],
       correctOptionId: 'A',
+      hint: `Dica ${index + 1}: pense no papel da luz.`,
       explanation: 'Explicação baseada no material.',
     })),
   };
