@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_KEY_TERMS } from './key-terms.js';
 
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'mixed'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
@@ -122,6 +123,32 @@ const generatedQuestionSchema = z
       .trim()
       .min(1)
       .describe('Por que a alternativa correta está certa, sem citar letras.'),
+    keyTerms: z
+      .array(
+        z.object({
+          term: z
+            .string()
+            .trim()
+            .describe(
+              'Palavra ou expressão curta copiada exatamente como está no enunciado.',
+            ),
+          definition: z
+            .string()
+            .trim()
+            .describe(
+              'Explicação do termo em 1 ou 2 frases curtas, sem revelar a resposta e sem citar letras.',
+            ),
+        }),
+      )
+      // Um extra: fora do formato, a questão fica sem termos e o simulado não
+      // falha. O `.catch` mantém o campo em `required` no JSON Schema que a IA
+      // recebe; o `.default([])` o tiraria. Sem min/max nas strings: uma falha
+      // apagaria todos os termos da questão, e `selectKeyTerms()` filtra item
+      // a item.
+      .catch([])
+      .describe(
+        `De 0 a ${MAX_KEY_TERMS} termos-chave do enunciado, com a explicação de cada um. Lista vazia se não houver.`,
+      ),
   })
   .refine(
     (question) =>

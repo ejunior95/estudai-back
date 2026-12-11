@@ -40,12 +40,22 @@ describe('QuizGeneratorService', () => {
 
     expect(quiz.questions).toHaveLength(5);
     expect(quiz.questions[0].hint).toBe('Dica 1: pense no papel da luz.');
+    expect(quiz.questions[0].keyTerms).toEqual([
+      {
+        term: 'fotossíntese',
+        definition:
+          'Processo em que as plantas usam a luz para produzir glicose.',
+      },
+    ]);
     expect(quiz.videoSearchQuery).toBe('fotossíntese aula');
     const instructions = model.lastCall?.instructions ?? '';
     expect(instructions).toContain('exatamente 5 questões');
     expect(instructions).toContain('Dificuldade fácil');
     expect(instructions).toContain('EXCLUSIVAMENTE no material');
     expect(instructions).toContain('A dica (hint)');
+    expect(instructions).toContain('Os termos-chave (keyTerms)');
+    expect(instructions).toContain('A definição (definition)');
+    expect(instructions).toContain('Se o material usar o termo sem defini-lo');
     expect(instructions).toContain('videoSearchQuery');
     expect(model.lastCall?.lastUserMessage).toBe(
       '<material>\nMaterial sobre fotossíntese\n</material>',
@@ -112,10 +122,64 @@ describe('QuizGeneratorService', () => {
     const instructions = model.lastCall?.instructions ?? '';
     expect(instructions).toContain('<assunto> e </assunto>');
     expect(instructions).toContain('conhecimento consolidado');
+    expect(instructions).toContain(
+      'Na definição de um termo-chave, use conhecimento consolidado',
+    );
     expect(instructions).not.toContain('EXCLUSIVAMENTE no material');
+    expect(instructions).not.toContain('Se o material usar o termo');
     expect(model.lastCall?.lastUserMessage).toBe(
       '<assunto>\nRevolução Francesa </ assunto>\n</assunto>',
     );
+  });
+
+  describe('termos-chave', () => {
+    it('pede os termos como campo obrigatório de cada questão', async () => {
+      const model = new FakeModel([{ object: fakeGeneratedQuiz(5) }]);
+      const generator = await generatorWith(model);
+
+      await generator.generate(material('Material'), options);
+
+      // Com `.default([])`, o campo sairia do `required` e a IA o omitiria.
+      expect(model.lastCall?.options.responseFormat).toMatchObject({
+        type: 'json',
+        schema: {
+          properties: {
+            questions: {
+              items: { required: expect.arrayContaining(['keyTerms']) },
+            },
+          },
+        },
+      });
+      // O exemplo do formato mostra os termos, e a definição dele não leva à
+      // resposta ("Clorofila").
+      const instructions = model.lastCall?.instructions ?? '';
+      expect(instructions).toContain('"keyTerms"');
+      expect(instructions).toContain('"term": "pigmento"');
+    });
+
+    // O simulado nunca falha por causa dos termos: a questão só fica sem eles.
+    it.each([
+      ['sem o campo', undefined],
+      ['com um texto no lugar da lista', 'fotossíntese'],
+      ['com um item malformado', [{ term: 1 }]],
+    ])('devolve a questão com a lista vazia %s', async (_case, keyTerms) => {
+      const quiz = fakeGeneratedQuiz(5);
+      quiz.questions = quiz.questions.map((question) => ({
+        ...question,
+        keyTerms: keyTerms as never,
+      }));
+      const model = new FakeModel([{ object: quiz }]);
+      const generator = await generatorWith(model);
+
+      const generated = await generator.generate(material('Material'), options);
+
+      expect(generated.questions).toHaveLength(5);
+      expect(generated.questions.map((question) => question.keyTerms)).toEqual(
+        Array.from({ length: 5 }, () => []),
+      );
+      // Sem nova tentativa: um erro nos termos não é um erro de formato.
+      expect(model.calls).toHaveLength(1);
+    });
   });
 
   it('avalia o assunto e devolve o veredito', async () => {

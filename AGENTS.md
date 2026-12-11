@@ -81,7 +81,8 @@ Esta é a API do EstudAI. A visão do produto, o contrato da API e as convençõ
   - `quiz-generator.service.ts`: `generate()`, a partir do material ou do assunto, e `checkTopic()`. Tenta de novo uma vez se o JSON vier inválido e traduz os erros em respostas HTTP.
   - `quiz.prompt.ts` monta as instruções e o prompt, em pt-BR. Com vários arquivos, `formatMaterial()` põe cada texto depois de uma linha `=== Arquivo N de M: nome ===`.
   - `quizzes.schemas.ts` define os campos das duas rotas, o formato que a IA deve devolver e o veredito da checagem do assunto. `MIN_TOPIC_CHARS`, `MAX_TOPIC_CHARS`, `MAX_PREVIOUS_QUESTIONS` e `MAX_PREVIOUS_QUESTION_CHARS` são iguais aos do front.
-  - `quiz.mapper.ts` define `QuizResponse`, a resposta da API, e embaralha as alternativas. `sourceFileName` está depreciado em favor de `sourceFileNames`: fica até não haver mais abas com o front antigo.
+  - `quiz.mapper.ts` define `QuizResponse`, a resposta da API, embaralha as alternativas e passa os termos-chave de cada questão por `selectKeyTerms()`. `sourceFileName` está depreciado em favor de `sourceFileNames`: fica até não haver mais abas com o front antigo.
+  - `key-terms.ts`: os termos-chave de cada questão. `selectKeyTerms()` confere o que a IA sugeriu contra o enunciado e fica só com o que o front consegue destacar (veja "IA"). A regra de palavra inteira (`WORD_CHAR`) é a mesma de `estudai-front/lib/key-terms.ts`: mude as duas juntas. Os limites (`MAX_KEY_TERMS` e os de tamanho) só existem no back.
 
 ### Variáveis de ambiente
 
@@ -125,7 +126,7 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
   - O back é público e cada chamada paga a DeepSeek. O CORS só barra navegadores: `curl` passa. Por isso há rate limit por IP (`src/rate-limit/`).
   - Os contadores do rate limit ficam em memória, por instância: zeram a cada deploy, e com mais de uma instância cada uma conta separado. Para um limite exato entre instâncias, seria preciso um storage compartilhado (Redis).
   - O `trust proxy` vale 1 porque há um proxy (o do Railway) na frente do app. Se puser outro na frente, como um CDN, ajuste o número de saltos, senão o rate limit vê o IP do proxy.
-  - Logs vão para o Railway, que é de terceiros: nunca registre o material, o assunto, as questões, os termos de busca dos vídeos ou chaves.
+  - Logs vão para o Railway, que é de terceiros: nunca registre o material, o assunto, as questões, os termos-chave, os termos de busca dos vídeos ou chaves.
 
 ### Extração de texto
 
@@ -154,13 +155,17 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
 - **JSON em modo de compatibilidade.**
   - A DeepSeek não aceita JSON Schema estrito, então o AI SDK injeta o schema no system message e registra o aviso `responseFormat JSON schema ... compatibility mode`. Esse aviso é esperado.
   - Por isso as instruções trazem um exemplo de JSON, e o Zod valida a saída: 4 alternativas A–D únicas, com a correta entre elas.
+  - `keyTerms` é a exceção: o schema usa `.catch([])`, e uma lista ausente, de outro tipo ou com um item malformado vira `[]` em vez de `AiOutputError`. Não troque por `.default([])`, que tira o campo do `required` que a IA recebe, e não ponha min/max nas strings, porque uma falha apagaria todos os termos da questão. Quem filtra, item a item, é `selectKeyTerms()`. Um único item malformado esvazia a lista daquela questão.
 - **Prompt (`quiz.prompt.ts`).**
   - O material vai entre `<material>`, o assunto entre `<assunto>` e o texto da checagem entre `<texto>`. Tudo é tratado como dado, nunca como instrução, contra prompt injection.
   - No simulado do material, a IA não pode usar fatos de fora dele. No do assunto, usa conhecimento consolidado, sem fatos controversos nem recentes.
   - A explicação e a dica (`hint`) não citam a letra da alternativa, porque o servidor embaralha as alternativas depois. A dica não entrega a resposta.
   - A IA também devolve `videoSearchQuery`, os termos para buscar vídeos.
+  - **Termos-chave.** Até 3 por questão, de 1 a 4 palavras, copiados do enunciado com a mesma grafia, cada um com uma definição de até 200 caracteres que não revela a resposta nem cita letras. No simulado do material, a definição segue o material, e só quando ele usa o termo sem defini-lo vale a definição consolidada dos livros didáticos: é a única exceção ao "apenas o material" (`keyTermsRule` em `SOURCE_PROMPT`). No do assunto, vale o conhecimento consolidado.
+  - **Filtro (`selectKeyTerms()`).** O prompt pede, o filtro garante. Fica o termo que aparece no enunciado como palavra inteira (sem diferenciar maiúsculas, mas com o acento), sem se sobrepor a outro e com até 40 caracteres, e cuja definição tem até 300 caracteres e não cita a alternativa correta (cada termo descartado só some, e o simulado segue). O `term` volta com a grafia do enunciado, e a lista, na ordem dele.
   - **Questões anteriores.** "Gerar outro simulado" manda `previousQuestions`, os enunciados já usados. Eles vão no fim da mensagem, entre `<questoes_anteriores>`, e as instruções não mudam. Assim o começo da conversa (instruções e material) se repete, e a DeepSeek cobra menos pelo trecho em cache (`cachedInputTokens` no log).
-- **Limites.** `maxOutputTokens` é 1000 mais 500 por questão. Questões além das pedidas são descartadas.
+- **Limites.** `maxOutputTokens` é 1000 mais 750 por questão, com folga para até 3 termos-chave (uma questão sem termos ocupa uns 300 tokens, e cada termo soma uns 55). Questões além das pedidas são descartadas.
+  - Estimativa, ainda não medida em produção: os termos-chave aumentam a saída em cerca de 40%, e o tempo de geração acompanha. Com 20 questões, confira a duração e o `outputTokens` do log contra o timeout de 120 s. Se chegar perto, peça menos termos (2) ou definições mais curtas quando `questionCount` for alto. Um timeout é tentado de novo e só vira 504 depois de todas as tentativas.
 - **Erros.**
 
   | Erro | Resposta |
@@ -170,12 +175,13 @@ Em produção, o back roda no Railway. A visão geral dos ambientes e a ordem do
   | `AiModelError` por outro motivo | 502 |
 
   As mensagens para o aluno ficam em `quiz-generator.service.ts`.
-- **Logs.** Só metadados: quantidade e tipos de arquivo, bytes, caracteres, tokens, veredito da checagem, quantidade de vídeos e duração. Nunca registre o material, o assunto, as questões, os termos de busca, os nomes dos arquivos ou chaves.
+- **Logs.** Só metadados: quantidade e tipos de arquivo, bytes, caracteres, tokens, veredito da checagem, quantidade de vídeos e de termos-chave, e duração. Nunca registre o material, o assunto, as questões, os termos-chave, os termos de busca, os nomes dos arquivos ou chaves.
+  - `keyTerms` aparece em dois logs: em "Simulado gerado pela IA", quantos a IA sugeriu; em "Simulado criado", quantos ficaram depois do filtro. A diferença mostra quantos termos o filtro descartou, e `keyTermsDiscarded`, em "Simulado criado", conta por motivo: `size`, `leak` (a explicação cita a resposta), `notInStatement` (a IA não copiou o termo exatamente), `overlap` e `overLimit`. Só números, nunca o texto.
   - O Observe grava a URL das chamadas de saída. Os termos de busca vão no `?q=` da URL do YouTube, e por isso o `ObserveModule` mascara a chave `q` (`redaction.keys`, em `app.module.ts`). Se outra chamada de saída levar conteúdo na URL, mascare a chave do mesmo jeito.
 
 ### Testes
 
-- **Unitários.** Ficam em `*.spec.ts`, ao lado do código. Cobrem detecção, decodificação, normalização, extração, material (repartição do limite), mapper, gerador, serviço e a busca de vídeos (com o `fetch` falso).
+- **Unitários.** Ficam em `*.spec.ts`, ao lado do código. Cobrem detecção, decodificação, normalização, extração, material (repartição do limite), mapper, gerador, serviço, os termos-chave (`key-terms.spec.ts`) e a busca de vídeos (com o `fetch` falso).
   - Os PDFs e DOCX de teste são gerados por funções em `test/fixtures/`. O `minimalPdf()` recebe uma linha ou uma lista de linhas: o pdf.js descarta o que passa da largura da página.
   - DOC não tem fixture: teste com um arquivo real.
 - **E2E.** `test/app.e2e-spec.ts` sobe o `AppModule` de verdade com `overrideModels`. Antes de importar o módulo, define uma `DEEPSEEK_API_KEY` falsa, esvazia a `YOUTUBE_API_KEY` e baixa o limite por minuto.
